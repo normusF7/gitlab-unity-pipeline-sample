@@ -1,0 +1,38 @@
+variables:
+  GIT_STRATEGY: clone
+
+stages: [ test, build ]
+
+.base: &base
+  tags: ["unity-windows"]
+  before_script:
+    - '$ErrorActionPreference = "Stop"; $ProgressPreference = "SilentlyContinue"'
+    - 'Write-Host "Using Unity at $env:UNITY_EDITOR_PATH"'
+    - 'if (-not (Test-Path "$env:UNITY_EDITOR_PATH")) { throw "Unity.exe not found!" }'
+    - 'New-Item -ItemType Directory -Force -Path Logs, TestResults | Out-Null'
+
+test:
+  stage: test
+  <<: *base
+  script:
+    - '& "$env:UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath . -runTests -testPlatform editmode -testResults ".\TestResults\editmode.xml" -logfile ".\Logs\tests.log"'
+    - 'if ($LASTEXITCODE -ne 0) { Get-Content .\Logs\tests.log -Tail 200; exit $LASTEXITCODE }'
+  artifacts:
+    when: always
+    reports:
+      junit: TestResults/*.xml
+    paths:
+      - Logs/
+      - TestResults/
+
+build:
+  stage: build
+  <<: *base
+  needs: ["test"]
+  script:
+    - '& "$env:UNITY_EDITOR_PATH" -batchmode -nographics -quit -projectPath . -executeMethod CiBuildScripts.BuildWindows64 -logfile ".\Logs\build-win.log"'
+    - 'if ($LASTEXITCODE -ne 0) { Get-Content .\Logs\build-win.log -Tail 200; exit $LASTEXITCODE }'
+  artifacts:
+    paths:
+      - Build/Windows/
+      - Logs/
